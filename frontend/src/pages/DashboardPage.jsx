@@ -23,6 +23,7 @@ export function DashboardPage() {
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [filterType, setFilterType] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [search, setSearch] = useState('');
   const [txLoading, setTxLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -57,6 +58,7 @@ export function DashboardPage() {
         month: currentMonth,
         type: filterType || undefined,
         category: filterCategory || undefined,
+        search: search.trim() || undefined,
         page,
         limit: 10
       });
@@ -68,7 +70,7 @@ export function DashboardPage() {
     } finally {
       setTxLoading(false);
     }
-  }, [currentMonth, filterType, filterCategory]);
+  }, [currentMonth, filterType, filterCategory, search]);
 
   useEffect(() => {
     fetchSummary();
@@ -165,6 +167,8 @@ export function DashboardPage() {
           loading={txLoading}
           filterType={filterType}
           filterCategory={filterCategory}
+          search={search}
+          onSearchChange={setSearch}
           onFilterTypeChange={(type) => setFilterType(type)}
           onFilterCategoryChange={(cat) => setFilterCategory(cat)}
           onPageChange={(p) => fetchTransactions(p)}

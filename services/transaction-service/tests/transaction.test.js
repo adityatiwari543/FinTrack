@@ -210,6 +210,44 @@ describe('Transaction Service API Tests', () => {
       expect(res.body.data.transactions.length).toBe(1);
       expect(res.body.data.transactions[0].category).toBe('Rent');
     });
+
+    it('should search transactions by note', async () => {
+      const createRes = await request(app)
+        .post('/transactions')
+        .set('x-internal-token', internalSecret)
+        .set('x-user-id', user1)
+        .send({
+          amount: 25000,
+          type: 'expense',
+          category: 'Transport',
+          date: '2026-11-03T00:00:00.000Z',
+          note: 'Bus ticket Bandung'
+        });
+
+      expect(createRes.status).toBe(201);
+
+      const res = await request(app)
+        .get('/transactions?search=Bandung')
+        .set('x-internal-token', internalSecret)
+        .set('x-user-id', user1);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.transactions.length).toBe(1);
+      expect(res.body.data.transactions[0].note).toBe('Bus ticket Bandung');
+    });
+
+    it('should combine search with transaction type filter', async () => {
+      const res = await request(app)
+        .get('/transactions?search=Food&type=expense')
+        .set('x-internal-token', internalSecret)
+        .set('x-user-id', user1);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.transactions.length).toBe(1);
+      expect(res.body.data.transactions[0].category).toBe('Food');
+      expect(res.body.data.transactions[0].type).toBe('expense');
+    });
+
   });
 
   describe('PUT /transactions/:id and DELETE /transactions/:id', () => {

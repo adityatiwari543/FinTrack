@@ -45,6 +45,21 @@ beforeEach(() => {
       const reg = filter.category instanceof RegExp ? filter.category : new RegExp(`^${filter.category}$`, 'i');
       results = results.filter(t => reg.test(t.category));
     }
+
+    if (filter.$or && Array.isArray(filter.$or)) {
+  results = results.filter(transaction =>
+    filter.$or.some(condition =>
+      Object.entries(condition).some(([field, value]) => {
+        if (value instanceof RegExp) {
+          return value.test(String(transaction[field] || ''));
+        }
+
+        return transaction[field] === value;
+      })
+    )
+  );
+}
+
     if (filter.date && filter.date.$gte && filter.date.$lt) {
       results = results.filter(t => new Date(t.date) >= filter.date.$gte && new Date(t.date) < filter.date.$lt);
     }
