@@ -7,7 +7,7 @@ import { CategoryChart } from '../components/CategoryChart';
 import { TransactionList } from '../components/TransactionList';
 import { TransactionModal } from '../components/TransactionModal';
 import { transactionApi } from '../api/transactions';
-import { PlusCircle, RefreshCw } from 'lucide-react';
+import { PlusCircle, Download } from 'lucide-react';
 
 export function DashboardPage() {
   // Current month default: YYYY-MM
@@ -28,6 +28,7 @@ export function DashboardPage() {
   const [filterCategory, setFilterCategory] = useState('');
   const [search, setSearch] = useState('');
   const [txLoading, setTxLoading] = useState(true);
+  const [exportLoading, setExportLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
@@ -101,6 +102,80 @@ export function DashboardPage() {
     fetchTransactions(1);
   }, [fetchSummary, fetchPreviousSummary, fetchTransactions]);
 
+  // Export all transactions matching the active filters
+  const handleExportCSV = async () => {
+    try {
+      setExportLoading(true);
+
+      const allTransactions = [];
+      let page = 1;
+      let totalPages = 1;
+
+      do {
+        const data = await transactionApi.getTransactions({
+          month: currentMonth,
+          type: filterType || undefined,
+          category: filterCategory.trim() || undefined,
+          page,
+          limit: 100
+        });
+
+        allTransactions.push(...(data.transactions || []));
+        totalPages = data.pagination?.totalPages || 1;
+        page += 1;
+      } while (page <= totalPages);
+
+      if (allTransactions.length === 0) {
+        showToast('No transactions available to export', 'error');
+        return;
+      }
+
+      const csvCell = (value, protectFormula = false) => {
+        let text = String(value ?? '');
+
+        if (protectFormula && /^[\s]*[=+\-@]/.test(text)) {
+          text = "'" + text;
+        }
+
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+
+      const headers = ['Date', 'Type', 'Category', 'Note', 'Amount'];
+      const rows = allTransactions.map((tx) => [
+        csvCell(tx.date),
+        csvCell(tx.type, true),
+        csvCell(tx.category, true),
+        csvCell(tx.note, true),
+        csvCell(tx.amount)
+      ]);
+
+      const csvContent = '\uFEFF' + [
+        headers.map((value) => csvCell(value)).join(','),
+        ...rows.map((row) => row.join(','))
+      ].join('\r\n');
+
+      const blob = new Blob([csvContent], {
+        type: 'text/csv;charset=utf-8;'
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = `fintrack-transactions-${currentMonth}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      showToast(`Exported ${allTransactions.length} transactions successfully`);
+    } catch (err) {
+      console.error('Error exporting transactions:', err);
+      showToast(err.message || 'Failed to export transactions', 'error');
+    } finally {
+      setExportLoading(false);
+    }
+  };
+
   const handleSaveTransaction = async (formData) => {
     if (editingTransaction && editingTransaction.id) {
       await transactionApi.updateTransaction(editingTransaction.id, formData);
@@ -153,6 +228,15 @@ export function DashboardPage() {
               currentMonth={currentMonth}
               onMonthChange={(newMonth) => setCurrentMonth(newMonth)}
             />
+
+            <button
+              onClick={handleExportCSV}
+              disabled={exportLoading}
+              className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download className="h-4 w-4" />
+              <span>{exportLoading ? 'Exporting...' : 'Export CSV'}</span>
+            </button>
 
             <button
               onClick={handleOpenAddModal}
