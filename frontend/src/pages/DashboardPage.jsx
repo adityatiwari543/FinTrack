@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from '../components/Navbar';
 import { MonthPicker } from '../components/MonthPicker';
 import { SummaryCards } from '../components/SummaryCards';
+import { MonthlyComparison } from '../components/MonthlyComparison';
 import { CategoryChart } from '../components/CategoryChart';
 import { TransactionList } from '../components/TransactionList';
 import { TransactionModal } from '../components/TransactionModal';
@@ -18,6 +19,8 @@ export function DashboardPage() {
   const [currentMonth, setCurrentMonth] = useState(getCurrentMonthStr());
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const [previousSummary, setPreviousSummary] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(true);
 
   const [transactions, setTransactions] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
@@ -72,10 +75,31 @@ export function DashboardPage() {
     }
   }, [currentMonth, filterType, filterCategory, search]);
 
+  const fetchPreviousSummary = useCallback(async () => {
+    try {
+      setComparisonLoading(true);
+
+      const [year, month] = currentMonth.split('-').map(Number);
+      const previousDate = new Date(Date.UTC(year, month - 2, 1));
+      const previousMonth = `${previousDate.getUTCFullYear()}-${String(
+        previousDate.getUTCMonth() + 1
+      ).padStart(2, '0')}`;
+
+      const data = await transactionApi.getSummary(previousMonth);
+      setPreviousSummary(data);
+    } catch (err) {
+      console.error('Error fetching previous month summary:', err);
+      setPreviousSummary(null);
+    } finally {
+      setComparisonLoading(false);
+    }
+  }, [currentMonth]);
+
   useEffect(() => {
     fetchSummary();
+    fetchPreviousSummary();
     fetchTransactions(1);
-  }, [fetchSummary, fetchTransactions]);
+  }, [fetchSummary, fetchPreviousSummary, fetchTransactions]);
 
   const handleSaveTransaction = async (formData) => {
     if (editingTransaction && editingTransaction.id) {
@@ -152,6 +176,13 @@ export function DashboardPage() {
 
         {/* 3 Summary Cards */}
         <SummaryCards summary={summary} loading={summaryLoading} />
+
+        {/* Monthly Comparison */}
+        <MonthlyComparison
+          current={summary}
+          previous={previousSummary}
+          loading={summaryLoading || comparisonLoading}
+        />
 
         {/* Category Breakdown Chart */}
         <CategoryChart
