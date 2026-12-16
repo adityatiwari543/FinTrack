@@ -83,11 +83,11 @@ async function createTransaction(req, res, next) {
 async function getTransactions(req, res, next) {
   try {
     const userId = req.userId;
-    const { month, type, category, page = 1, limit = 10 } = req.validatedQuery;
+    const { month, type, category, search, page = 1, limit = 10 } = req.validatedQuery;
 
     const filter = { userId };
 
-    if (type) {
+     if (type) {
       filter.type = type;
     }
 
@@ -95,6 +95,15 @@ async function getTransactions(req, res, next) {
       filter.category = new RegExp(`^${category}$`, 'i');
     }
 
+    if (search) {
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, 'i');
+
+      filter.$or = [
+        { category: searchRegex },
+        { note: searchRegex }
+      ];
+    }
     if (month) {
       const { startDate, endDate } = getMonthDateRange(month);
       filter.date = { $gte: startDate, $lt: endDate };

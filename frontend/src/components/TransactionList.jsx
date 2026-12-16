@@ -5,6 +5,7 @@ import {
   Edit2,
   Trash2,
   Filter,
+  Search,
   ChevronLeft,
   ChevronRight,
   Receipt
@@ -16,6 +17,8 @@ export function TransactionList({
   loading,
   filterType,
   filterCategory,
+  search,
+  onSearchChange,
   onFilterTypeChange,
   onFilterCategoryChange,
   onPageChange,
@@ -56,6 +59,17 @@ export function TransactionList({
 
         {/* Filter Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-2 rounded-xl">
+            <Search className="h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search transactions..."
+              className="text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none w-32 sm:w-44"
+            />
+          </div>
+
           <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
             {['all', 'income', 'expense'].map((t) => (
               <button

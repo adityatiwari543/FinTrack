@@ -2,11 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from '../components/Navbar';
 import { MonthPicker } from '../components/MonthPicker';
 import { SummaryCards } from '../components/SummaryCards';
+import { MonthlyComparison } from '../components/MonthlyComparison';
 import { CategoryChart } from '../components/CategoryChart';
 import { TransactionList } from '../components/TransactionList';
 import { TransactionModal } from '../components/TransactionModal';
 import { transactionApi } from '../api/transactions';
-import { PlusCircle, RefreshCw } from 'lucide-react';
+import { PlusCircle, Download } from 'lucide-react';
 
 export function DashboardPage() {
   // Current month default: YYYY-MM
@@ -18,12 +19,16 @@ export function DashboardPage() {
   const [currentMonth, setCurrentMonth] = useState(getCurrentMonthStr());
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const [previousSummary, setPreviousSummary] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(true);
 
   const [transactions, setTransactions] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [filterType, setFilterType] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [search, setSearch] = useState('');
   const [txLoading, setTxLoading] = useState(true);
+  const [exportLoading, setExportLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
@@ -57,6 +62,7 @@ export function DashboardPage() {
         month: currentMonth,
         type: filterType || undefined,
         category: filterCategory || undefined,
+        search: search.trim() || undefined,
         page,
         limit: 10
       });
@@ -68,12 +74,107 @@ export function DashboardPage() {
     } finally {
       setTxLoading(false);
     }
-  }, [currentMonth, filterType, filterCategory]);
+  }, [currentMonth, filterType, filterCategory, search]);
+
+  const fetchPreviousSummary = useCallback(async () => {
+    try {
+      setComparisonLoading(true);
+
+      const [year, month] = currentMonth.split('-').map(Number);
+      const previousDate = new Date(Date.UTC(year, month - 2, 1));
+      const previousMonth = `${previousDate.getUTCFullYear()}-${String(
+        previousDate.getUTCMonth() + 1
+      ).padStart(2, '0')}`;
+
+      const data = await transactionApi.getSummary(previousMonth);
+      setPreviousSummary(data);
+    } catch (err) {
+      console.error('Error fetching previous month summary:', err);
+      setPreviousSummary(null);
+    } finally {
+      setComparisonLoading(false);
+    }
+  }, [currentMonth]);
 
   useEffect(() => {
     fetchSummary();
+    fetchPreviousSummary();
     fetchTransactions(1);
-  }, [fetchSummary, fetchTransactions]);
+  }, [fetchSummary, fetchPreviousSummary, fetchTransactions]);
+
+  // Export all transactions matching the active filters
+  const handleExportCSV = async () => {
+    try {
+      setExportLoading(true);
+
+      const allTransactions = [];
+      let page = 1;
+      let totalPages = 1;
+
+      do {
+        const data = await transactionApi.getTransactions({
+          month: currentMonth,
+          type: filterType || undefined,
+          category: filterCategory.trim() || undefined,
+          page,
+          limit: 100
+        });
+
+        allTransactions.push(...(data.transactions || []));
+        totalPages = data.pagination?.totalPages || 1;
+        page += 1;
+      } while (page <= totalPages);
+
+      if (allTransactions.length === 0) {
+        showToast('No transactions available to export', 'error');
+        return;
+      }
+
+      const csvCell = (value, protectFormula = false) => {
+        let text = String(value ?? '');
+
+        if (protectFormula && /^[\s]*[=+\-@]/.test(text)) {
+          text = "'" + text;
+        }
+
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+
+      const headers = ['Date', 'Type', 'Category', 'Note', 'Amount'];
+      const rows = allTransactions.map((tx) => [
+        csvCell(tx.date),
+        csvCell(tx.type, true),
+        csvCell(tx.category, true),
+        csvCell(tx.note, true),
+        csvCell(tx.amount)
+      ]);
+
+      const csvContent = '\uFEFF' + [
+        headers.map((value) => csvCell(value)).join(','),
+        ...rows.map((row) => row.join(','))
+      ].join('\r\n');
+
+      const blob = new Blob([csvContent], {
+        type: 'text/csv;charset=utf-8;'
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = `fintrack-transactions-${currentMonth}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      showToast(`Exported ${allTransactions.length} transactions successfully`);
+    } catch (err) {
+      console.error('Error exporting transactions:', err);
+      showToast(err.message || 'Failed to export transactions', 'error');
+    } finally {
+      setExportLoading(false);
+    }
+  };
 
   const handleSaveTransaction = async (formData) => {
     if (editingTransaction && editingTransaction.id) {
@@ -129,6 +230,15 @@ export function DashboardPage() {
             />
 
             <button
+              onClick={handleExportCSV}
+              disabled={exportLoading}
+              className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download className="h-4 w-4" />
+              <span>{exportLoading ? 'Exporting...' : 'Export CSV'}</span>
+            </button>
+
+            <button
               onClick={handleOpenAddModal}
               className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-md shadow-emerald-600/20 transition"
             >
@@ -151,6 +261,13 @@ export function DashboardPage() {
         {/* 3 Summary Cards */}
         <SummaryCards summary={summary} loading={summaryLoading} />
 
+        {/* Monthly Comparison */}
+        <MonthlyComparison
+          current={summary}
+          previous={previousSummary}
+          loading={summaryLoading || comparisonLoading}
+        />
+
         {/* Category Breakdown Chart */}
         <CategoryChart
           categories={summary?.categoryBreakdown || []}
@@ -165,6 +282,8 @@ export function DashboardPage() {
           loading={txLoading}
           filterType={filterType}
           filterCategory={filterCategory}
+          search={search}
+          onSearchChange={setSearch}
           onFilterTypeChange={(type) => setFilterType(type)}
           onFilterCategoryChange={(cat) => setFilterCategory(cat)}
           onPageChange={(p) => fetchTransactions(p)}
